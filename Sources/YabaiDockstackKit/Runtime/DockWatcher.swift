@@ -4,6 +4,7 @@ import ApplicationServices
 public struct DockHover: Equatable {
     public let appTitle: String
     public let bundleID: String?   // from the Dock item's AXURL; preferred for matching
+    public let bundleURL: URL?     // the Dock item's AXURL path; used to distinguish wrapper apps
     public let iconFrame: CGRect   // Cocoa screen coords (bottom-left origin)
 }
 
@@ -89,13 +90,18 @@ public final class DockWatcher {
 
         // The Dock item's AXURL points at the .app bundle — use it to get a stable
         // bundle id (the title is a display name that may not match yabai's app name,
-        // e.g. Dock "Visual Studio Code" vs yabai "Code").
+        // e.g. Dock "Visual Studio Code" vs yabai "Code"). Also store the raw URL so
+        // callers can distinguish wrapper apps that share a bundle id with the real app.
         var urlRef: CFTypeRef?
         AXUIElementCopyAttributeValue(el, "AXURL" as CFString, &urlRef)
         var bundleID: String?
-        if let nsurl = urlRef as? NSURL { bundleID = Bundle(url: nsurl as URL)?.bundleIdentifier }
+        var bundleURL: URL?
+        if let nsurl = urlRef as? NSURL {
+            bundleURL = nsurl as URL
+            bundleID = Bundle(url: nsurl as URL)?.bundleIdentifier
+        }
 
-        onHover(DockHover(appTitle: title, bundleID: bundleID, iconFrame: cocoa))
+        onHover(DockHover(appTitle: title, bundleID: bundleID, bundleURL: bundleURL, iconFrame: cocoa))
     }
 
     private func reportNil() {

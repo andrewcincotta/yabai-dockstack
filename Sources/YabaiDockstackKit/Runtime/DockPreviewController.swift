@@ -158,6 +158,32 @@ public final class DockPreviewController {
             if matched.isEmpty {
                 matched = AppWindowGrouper.windows(of: hover.appTitle, in: live)
             }
+
+            // When multiple instances of the same app run (e.g. two Claude windows launched
+            // via a wrapper app), split windows to the correct dock item.
+            // All instances share the same bundle ID, but wrapper dock items (e.g. Claude2.app)
+            // have a bundleURL that doesn't match any running app's bundleURL — use this as a
+            // signal: canonical dock item → first launched instance; wrapper → remaining instances.
+            if !matched.isEmpty, let hoverURL = hover.bundleURL {
+                let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: bid)
+                if runningApps.count > 1 {
+                    let sorted = runningApps.sorted {
+                        ($0.launchDate ?? Date.distantPast) < ($1.launchDate ?? Date.distantPast)
+                    }
+                    let hoverPath = hoverURL.standardizedFileURL.path
+                    let isCanonical = sorted.contains {
+                        $0.bundleURL.map { $0.standardizedFileURL.path == hoverPath } ?? false
+                    }
+                    let targetPIDs: Set<Int>
+                    if isCanonical {
+                        targetPIDs = sorted.first.map { Set([Int($0.processIdentifier)]) }
+                            ?? Set(sorted.map { Int($0.processIdentifier) })
+                    } else {
+                        targetPIDs = Set(sorted.dropFirst().map { Int($0.processIdentifier) })
+                    }
+                    matched = matched.filter { targetPIDs.contains($0.pid) }
+                }
+            }
         } else {
             matched = AppWindowGrouper.windows(of: hover.appTitle, in: live)
         }
