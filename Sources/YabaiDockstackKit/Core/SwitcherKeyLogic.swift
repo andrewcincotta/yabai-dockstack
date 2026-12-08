@@ -14,12 +14,15 @@ public struct SwitcherTrigger: Equatable {
 public enum SwitcherTriggers {
     /// Keycode of Tab, used for the ⌘⇥ capture override.
     public static let tabKeycode: UInt16 = 0x30
+    /// Keycode of the ` key, used for the ⌘` capture override.
+    public static let graveKeycode: UInt16 = 0x32
 
     /// Parse the config's hotkey strings into triggers. Empty string = disabled;
     /// unparseable or modifier-less entries are skipped (hold-to-cycle needs a
     /// modifier to release). `switcherCaptureCmdTab` adds ⌘⇥ as a trigger for
     /// `switcherCmdTabScope` (listed first so it wins over a recorded ⌘⇥),
-    /// suppressing the system switcher while the app runs.
+    /// suppressing the system switcher while the app runs; `switcherCaptureCmdGrave`
+    /// does the same for ⌘` (macOS's "move focus to next window").
     public static func build(from config: AppConfig) -> [SwitcherTrigger] {
         var out: [SwitcherTrigger] = []
         func add(_ s: String, _ scope: SwitcherScope) {
@@ -30,6 +33,10 @@ public enum SwitcherTriggers {
         if config.switcherCaptureCmdTab {
             let scope = SwitcherScope(rawValue: config.switcherCmdTabScope) ?? .allWindows
             out.append(SwitcherTrigger(keycode: tabKeycode, mods: [.cmd], scope: scope))
+        }
+        if config.switcherCaptureCmdGrave {
+            let scope = SwitcherScope(rawValue: config.switcherCmdGraveScope) ?? .currentApp
+            out.append(SwitcherTrigger(keycode: graveKeycode, mods: [.cmd], scope: scope))
         }
         add(config.switcherHotkeyAll, .allWindows)
         add(config.switcherHotkeyApp, .currentApp)

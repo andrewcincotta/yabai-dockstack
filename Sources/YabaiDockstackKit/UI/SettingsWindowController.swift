@@ -46,6 +46,8 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let switcherCmdTabCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private static let switcherCmdTabScopeOrder: [SwitcherScope] = [.allWindows, .currentApp, .currentSpace]
     private let switcherCmdTabScopePopup = NSPopUpButton()
+    private let switcherCmdGraveCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let switcherCmdGraveScopePopup = NSPopUpButton()
     private let switcherAllRecorder = RecordHotkeyControl(frame: .zero)
     private let switcherAppRecorder = RecordHotkeyControl(frame: .zero)
     private let switcherSpaceRecorder = RecordHotkeyControl(frame: .zero)
@@ -152,6 +154,8 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         switcherHoldCheck.target = self; switcherHoldCheck.action = #selector(changed)
         switcherCmdTabCheck.target = self; switcherCmdTabCheck.action = #selector(changed)
         switcherCmdTabScopePopup.target = self; switcherCmdTabScopePopup.action = #selector(changed)
+        switcherCmdGraveCheck.target = self; switcherCmdGraveCheck.action = #selector(changed)
+        switcherCmdGraveScopePopup.target = self; switcherCmdGraveScopePopup.action = #selector(changed)
         func wireRecorder(_ r: RecordHotkeyControl, _ kp: WritableKeyPath<AppConfig, String>) {
             r.onChange = { [weak self] hk in
                 guard let self else { return }
@@ -289,17 +293,23 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         ])
         switcherEnableCheck.title = L10n.t("ui.switcher.enable")
         switcherHoldCheck.title = L10n.t("ui.switcher.holdToCycle")
-        switcherCmdTabCheck.title = L10n.t("ui.switcher.captureCmdTab")
-        switcherCmdTabScopePopup.removeAllItems()
-        switcherCmdTabScopePopup.addItems(withTitles: [
-            L10n.t("ui.switcher.cmdTabScopeAll"),
-            L10n.t("ui.switcher.cmdTabScopeApp"),
-            L10n.t("ui.switcher.cmdTabScopeSpace"),
-        ])
-        let cmdTabRow = NSStackView(views: [switcherCmdTabCheck, switcherCmdTabScopePopup])
-        cmdTabRow.orientation = .horizontal
-        cmdTabRow.alignment = .firstBaseline
-        cmdTabRow.spacing = 6
+        // "Replace the system ⌘⇥ / ⌘` … with [scope]" rows: checkbox + scope popup.
+        func captureRow(_ check: NSButton, _ popup: NSPopUpButton, _ titleKey: String) -> NSStackView {
+            check.title = L10n.t(titleKey)
+            popup.removeAllItems()
+            popup.addItems(withTitles: [
+                L10n.t("ui.switcher.cmdTabScopeAll"),
+                L10n.t("ui.switcher.cmdTabScopeApp"),
+                L10n.t("ui.switcher.cmdTabScopeSpace"),
+            ])
+            let row = NSStackView(views: [check, popup])
+            row.orientation = .horizontal
+            row.alignment = .firstBaseline
+            row.spacing = 6
+            return row
+        }
+        let cmdTabRow = captureRow(switcherCmdTabCheck, switcherCmdTabScopePopup, "ui.switcher.captureCmdTab")
+        let cmdGraveRow = captureRow(switcherCmdGraveCheck, switcherCmdGraveScopePopup, "ui.switcher.captureCmdGrave")
 
         let switcherGrid = NSGridView(views: [
             [NSGridCell.emptyContentView, switcherEnableCheck],
@@ -309,6 +319,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
             row(L10n.t("ui.switcher.hotkeyApp"), switcherAppRecorder),
             row(L10n.t("ui.switcher.hotkeySpace"), switcherSpaceRecorder),
             [NSGridCell.emptyContentView, cmdTabRow],
+            [NSGridCell.emptyContentView, cmdGraveRow],
         ])
         switcherGrid.translatesAutoresizingMaskIntoConstraints = false
         switcherGrid.column(at: 0).xPlacement = NSGridCell.Placement.trailing
@@ -374,8 +385,9 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         switcherAppearancePopup.selectItem(at: appearanceIdx)
         switcherHoldCheck.state = config.switcherHoldToCycle ? .on : .off
         switcherCmdTabCheck.state = config.switcherCaptureCmdTab ? .on : .off
-        let cmdTabScope = SwitcherScope(rawValue: config.switcherCmdTabScope) ?? .allWindows
-        switcherCmdTabScopePopup.selectItem(at: Self.switcherCmdTabScopeOrder.firstIndex(of: cmdTabScope) ?? 0)
+        selectScope(switcherCmdTabScopePopup, config.switcherCmdTabScope, fallback: .allWindows)
+        switcherCmdGraveCheck.state = config.switcherCaptureCmdGrave ? .on : .off
+        selectScope(switcherCmdGraveScopePopup, config.switcherCmdGraveScope, fallback: .currentApp)
         syncCmdTabEnabled()
         switcherAllRecorder.hotkey = Hotkey.parse(config.switcherHotkeyAll)
         switcherAppRecorder.hotkey = Hotkey.parse(config.switcherHotkeyApp)
@@ -407,17 +419,30 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
             (0..<Self.switcherAppearanceOrder.count).contains(sIdx) ? sIdx : 0]
         config.switcherHoldToCycle = switcherHoldCheck.state == .on
         config.switcherCaptureCmdTab = switcherCmdTabCheck.state == .on
-        let scopeIdx = switcherCmdTabScopePopup.indexOfSelectedItem
-        config.switcherCmdTabScope = Self.switcherCmdTabScopeOrder[
-            Self.switcherCmdTabScopeOrder.indices.contains(scopeIdx) ? scopeIdx : 0].rawValue
+        config.switcherCmdTabScope = selectedScope(switcherCmdTabScopePopup, fallback: .allWindows)
+        config.switcherCaptureCmdGrave = switcherCmdGraveCheck.state == .on
+        config.switcherCmdGraveScope = selectedScope(switcherCmdGraveScopePopup, fallback: .currentApp)
         syncCmdTabEnabled()
         onChange(config)
     }
 
-    /// ⌘⇥ capture rides on the hold-to-cycle tap; make the dependency visible.
+    /// ⌘⇥ / ⌘` capture rides on the hold-to-cycle tap; make the dependency visible.
     private func syncCmdTabEnabled() {
         switcherCmdTabCheck.isEnabled = config.switcherEnabled && config.switcherHoldToCycle
         switcherCmdTabScopePopup.isEnabled = switcherCmdTabCheck.isEnabled && config.switcherCaptureCmdTab
+        switcherCmdGraveCheck.isEnabled = switcherCmdTabCheck.isEnabled
+        switcherCmdGraveScopePopup.isEnabled = switcherCmdGraveCheck.isEnabled && config.switcherCaptureCmdGrave
+    }
+
+    private func selectScope(_ popup: NSPopUpButton, _ raw: String, fallback: SwitcherScope) {
+        let scope = SwitcherScope(rawValue: raw) ?? fallback
+        popup.selectItem(at: Self.switcherCmdTabScopeOrder.firstIndex(of: scope) ?? 0)
+    }
+
+    private func selectedScope(_ popup: NSPopUpButton, fallback: SwitcherScope) -> String {
+        let idx = popup.indexOfSelectedItem
+        let order = Self.switcherCmdTabScopeOrder
+        return (order.indices.contains(idx) ? order[idx] : fallback).rawValue
     }
 
     @objc private func loginChanged() {

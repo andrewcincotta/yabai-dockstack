@@ -161,4 +161,18 @@ final class SwitcherKeyLogicTests: XCTestCase {
         c.switcherCmdTabScope = "bogus"
         XCTAssertEqual(SwitcherTriggers.build(from: c).first?.scope, .allWindows)
     }
+
+    func testCaptureCmdGraveUsesConfiguredScope() {
+        var c = AppConfig.defaults
+        c.switcherCaptureCmdGrave = true
+        XCTAssertTrue(SwitcherTriggers.build(from: c)
+            .contains(SwitcherTrigger(keycode: 0x32, mods: [.cmd], scope: .currentApp)))
+        c.switcherCmdGraveScope = "currentSpace"
+        let t = SwitcherTriggers.build(from: c)
+        XCTAssertEqual(t.first, SwitcherTrigger(keycode: 0x32, mods: [.cmd], scope: .currentSpace))
+        // ⌘⇧` cycles backward, like the system shortcut.
+        var m = SwitcherKeyMachine()
+        XCTAssertEqual(m.handle(.keyDown(code: 0x32, mods: [.cmd, .shift]), triggers: t),
+                       .activate(trigger: 0, backward: true))
+    }
 }
