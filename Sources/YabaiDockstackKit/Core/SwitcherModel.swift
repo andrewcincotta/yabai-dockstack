@@ -14,11 +14,14 @@ public struct SwitcherItem: Equatable {
     public let space: Int
     public let display: Int
     public let hasFocus: Bool
+    /// The space's yabai label, or "S<index>" when it has none.
+    public let spaceTag: String
 
     public init(id: Int, pid: Int, app: String, title: String,
-                space: Int, display: Int, hasFocus: Bool) {
+                space: Int, display: Int, hasFocus: Bool, spaceLabel: String? = nil) {
         self.id = id; self.pid = pid; self.app = app; self.title = title
         self.space = space; self.display = display; self.hasFocus = hasFocus
+        self.spaceTag = spaceLabel.flatMap { $0.isEmpty ? nil : $0 } ?? "S\(space)"
     }
 }
 
@@ -27,9 +30,11 @@ public enum SwitcherModel {
     /// then order by MRU. Windows never seen by the MRU follow in
     /// (space, stackIndex, id) order. The scope anchor prefers the MRU head —
     /// after a switcher commit it is fresher than the cached hasFocus flags,
-    /// which lag behind until the next yabai signal lands.
+    /// which lag behind until the next yabai signal lands. `spaceLabels` maps a
+    /// space index to its yabai label for the cells' space tag.
     public static func build(windows: [YabaiWindow], mru: [Int],
-                             scope: SwitcherScope, query: String = "") -> [SwitcherItem] {
+                             scope: SwitcherScope, query: String = "",
+                             spaceLabels: [Int: String] = [:]) -> [SwitcherItem] {
         let anchor = mru.lazy.compactMap { id in windows.first { $0.id == id } }.first
             ?? windows.first { $0.hasFocus }
         var pool = windows
@@ -58,7 +63,8 @@ public enum SwitcherModel {
         }
         return sorted.map {
             SwitcherItem(id: $0.id, pid: $0.pid, app: $0.app, title: $0.title,
-                         space: $0.space, display: $0.display, hasFocus: $0.hasFocus)
+                         space: $0.space, display: $0.display, hasFocus: $0.hasFocus,
+                         spaceLabel: spaceLabels[$0.space])
         }
     }
 

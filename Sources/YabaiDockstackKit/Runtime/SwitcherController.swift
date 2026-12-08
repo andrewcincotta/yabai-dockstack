@@ -13,6 +13,9 @@ public final class SwitcherController {
 
     private var mru = MRUOrder()
     private var lastWindows: [YabaiWindow] = []
+    /// Space index → yabai label, refreshed off-main alongside the window list
+    /// (hold mode can't query synchronously, so it shows the cached labels).
+    private var spaceLabels: [Int: String] = [:]
     private var items: [SwitcherItem] = []
     private var selection = 0
     private var scope: SwitcherScope = .allWindows
@@ -54,6 +57,11 @@ public final class SwitcherController {
         panel.onResignKey = { [weak self] in
             guard let self, self.sticky else { return }
             self.cancel()
+        }
+        // Warm the label cache so the first hold-mode open already has them.
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let labels = self?.client.querySpaceLabels() else { return }
+            DispatchQueue.main.async { self?.spaceLabels = labels }
         }
     }
 
@@ -140,7 +148,7 @@ public final class SwitcherController {
         // Forget pending ids once yabai actually dropped the window.
         pendingCloseIDs.formIntersection(Set(lastWindows.map { $0.id }))
         items = SwitcherModel.build(windows: lastWindows, mru: mru.ids,
-                                    scope: scope, query: query)
+                                    scope: scope, query: query, spaceLabels: spaceLabels)
             .filter { !pendingCloseIDs.contains($0.id) }
     }
 
@@ -219,7 +227,11 @@ public final class SwitcherController {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             let wins = self.client.queryWindows()
-            DispatchQueue.main.async { self.applyRefresh(wins, generation: gen) }
+            let labels = self.client.querySpaceLabels()
+            DispatchQueue.main.async {
+                self.spaceLabels = labels
+                self.applyRefresh(wins, generation: gen)
+            }
             Task { [weak self] in
                 guard let self else { return }
                 let fresh = await self.capturer.captureOnScreen(windowIDs: Set(wins.map { $0.id }))

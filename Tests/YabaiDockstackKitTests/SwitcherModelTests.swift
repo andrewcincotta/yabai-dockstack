@@ -15,6 +15,13 @@ final class SwitcherModelTests: XCTestCase {
         XCTAssertEqual(items.map { $0.id }, [3, 1, 2])  // MRU first, then unseen by space
     }
 
+    func testSpaceTagPrefersLabelThenFallsBackToIndex() {
+        let wins = [win(1, "A", space: 10), win(2, "B", space: 3), win(3, "C", space: 4)]
+        let items = SwitcherModel.build(windows: wins, mru: [], scope: .allWindows,
+                                        spaceLabels: [10: "code", 4: ""])
+        XCTAssertEqual(items.map { $0.spaceTag }, ["S3", "S4", "code"])
+    }
+
     func testUnseenWindowsSortBySpaceStackId() {
         let wins = [win(5, "E", space: 2, stackIndex: 2), win(4, "D", space: 2, stackIndex: 1),
                     win(9, "X", space: 1)]

@@ -382,10 +382,12 @@ final class SwitcherCellView: NSView {
         icon.image = item.icon
         addSubview(icon)
 
-        let space = NSTextField(labelWithString: "S\(item.item.space)")
+        let space = NSTextField(labelWithString: item.item.spaceTag)
         space.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
         space.textColor = .secondaryLabelColor
+        space.lineBreakMode = .byTruncatingTail
         space.sizeToFit()
+        space.frame.size.width = min(space.frame.width, 120)   // long labels truncate
         space.frame.origin = CGPoint(x: frame.width - space.frame.width - 30,
                                      y: (frame.height - space.frame.height) / 2)
         space.autoresizingMask = [.minXMargin]
@@ -407,12 +409,14 @@ final class SwitcherCellView: NSView {
     }
 
     private func addSpaceTag(_ item: SwitcherDisplayItem) {
-        let tag = NSTextField(labelWithString: "S\(item.item.space)")
+        let tag = NSTextField(labelWithString: item.item.spaceTag)
         tag.font = .monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
         tag.textColor = .white
         tag.wantsLayer = true
         tag.drawsBackground = false
+        tag.lineBreakMode = .byTruncatingTail
         tag.sizeToFit()
+        tag.frame.size.width = min(tag.frame.width, frame.width * 0.5)   // long labels truncate
         let w = tag.frame.width + 8
         let holder = NSView(frame: NSRect(x: frame.width - w - 8, y: 8, width: w, height: 15))
         holder.wantsLayer = true
