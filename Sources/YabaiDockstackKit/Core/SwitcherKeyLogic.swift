@@ -17,8 +17,9 @@ public enum SwitcherTriggers {
 
     /// Parse the config's hotkey strings into triggers. Empty string = disabled;
     /// unparseable or modifier-less entries are skipped (hold-to-cycle needs a
-    /// modifier to release). `switcherCaptureCmdTab` replaces the all-windows
-    /// key with ⌘⇥, suppressing the system switcher while the app runs.
+    /// modifier to release). `switcherCaptureCmdTab` adds ⌘⇥ as a trigger for
+    /// `switcherCmdTabScope` (listed first so it wins over a recorded ⌘⇥),
+    /// suppressing the system switcher while the app runs.
     public static func build(from config: AppConfig) -> [SwitcherTrigger] {
         var out: [SwitcherTrigger] = []
         func add(_ s: String, _ scope: SwitcherScope) {
@@ -27,10 +28,10 @@ public enum SwitcherTriggers {
             out.append(SwitcherTrigger(keycode: code, mods: hk.mods, scope: scope))
         }
         if config.switcherCaptureCmdTab {
-            out.append(SwitcherTrigger(keycode: tabKeycode, mods: [.cmd], scope: .allWindows))
-        } else {
-            add(config.switcherHotkeyAll, .allWindows)
+            let scope = SwitcherScope(rawValue: config.switcherCmdTabScope) ?? .allWindows
+            out.append(SwitcherTrigger(keycode: tabKeycode, mods: [.cmd], scope: scope))
         }
+        add(config.switcherHotkeyAll, .allWindows)
         add(config.switcherHotkeyApp, .currentApp)
         add(config.switcherHotkeySpace, .currentSpace)
         return out

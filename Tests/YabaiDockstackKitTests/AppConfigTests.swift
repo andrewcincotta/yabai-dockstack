@@ -55,6 +55,7 @@ final class AppConfigTests: XCTestCase {
         XCTAssertEqual(c.switcherAppearance, "thumbnails")
         XCTAssertTrue(c.switcherHoldToCycle)
         XCTAssertFalse(c.switcherCaptureCmdTab)
+        XCTAssertEqual(c.switcherCmdTabScope, "allWindows")
         XCTAssertEqual(c.switcherHotkeyAll, "alt - tab")
         XCTAssertEqual(c.switcherHotkeyApp, "alt - 0x32")
         XCTAssertEqual(c.switcherHotkeySpace, "")

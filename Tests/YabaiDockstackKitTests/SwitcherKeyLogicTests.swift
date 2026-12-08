@@ -141,12 +141,24 @@ final class SwitcherKeyLogicTests: XCTestCase {
         XCTAssertEqual(out, .activate(trigger: 1, backward: false))
     }
 
-    func testCaptureCmdTabOverridesAllScope() {
+    func testCaptureCmdTabDefaultsToAllScopeAndKeepsHotkeys() {
         var c = AppConfig.defaults
         c.switcherCaptureCmdTab = true
         c.switcherHotkeyAll = "alt - tab"
         let t = SwitcherTriggers.build(from: c)
         XCTAssertEqual(t.first, SwitcherTrigger(keycode: 0x30, mods: [.cmd], scope: .allWindows))
-        XCTAssertFalse(t.contains(SwitcherTrigger(keycode: 0x30, mods: [.alt], scope: .allWindows)))
+        XCTAssertTrue(t.contains(SwitcherTrigger(keycode: 0x30, mods: [.alt], scope: .allWindows)))
+    }
+
+    func testCaptureCmdTabUsesConfiguredScope() {
+        var c = AppConfig.defaults
+        c.switcherCaptureCmdTab = true
+        for scope in SwitcherScope.allCases {
+            c.switcherCmdTabScope = scope.rawValue
+            XCTAssertEqual(SwitcherTriggers.build(from: c).first,
+                           SwitcherTrigger(keycode: 0x30, mods: [.cmd], scope: scope))
+        }
+        c.switcherCmdTabScope = "bogus"
+        XCTAssertEqual(SwitcherTriggers.build(from: c).first?.scope, .allWindows)
     }
 }

@@ -44,6 +44,8 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let switcherAppearancePopup = NSPopUpButton()
     private let switcherHoldCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let switcherCmdTabCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private static let switcherCmdTabScopeOrder: [SwitcherScope] = [.allWindows, .currentApp, .currentSpace]
+    private let switcherCmdTabScopePopup = NSPopUpButton()
     private let switcherAllRecorder = RecordHotkeyControl(frame: .zero)
     private let switcherAppRecorder = RecordHotkeyControl(frame: .zero)
     private let switcherSpaceRecorder = RecordHotkeyControl(frame: .zero)
@@ -149,6 +151,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         switcherAppearancePopup.target = self; switcherAppearancePopup.action = #selector(changed)
         switcherHoldCheck.target = self; switcherHoldCheck.action = #selector(changed)
         switcherCmdTabCheck.target = self; switcherCmdTabCheck.action = #selector(changed)
+        switcherCmdTabScopePopup.target = self; switcherCmdTabScopePopup.action = #selector(changed)
         func wireRecorder(_ r: RecordHotkeyControl, _ kp: WritableKeyPath<AppConfig, String>) {
             r.onChange = { [weak self] hk in
                 guard let self else { return }
@@ -287,6 +290,16 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         switcherEnableCheck.title = L10n.t("ui.switcher.enable")
         switcherHoldCheck.title = L10n.t("ui.switcher.holdToCycle")
         switcherCmdTabCheck.title = L10n.t("ui.switcher.captureCmdTab")
+        switcherCmdTabScopePopup.removeAllItems()
+        switcherCmdTabScopePopup.addItems(withTitles: [
+            L10n.t("ui.switcher.cmdTabScopeAll"),
+            L10n.t("ui.switcher.cmdTabScopeApp"),
+            L10n.t("ui.switcher.cmdTabScopeSpace"),
+        ])
+        let cmdTabRow = NSStackView(views: [switcherCmdTabCheck, switcherCmdTabScopePopup])
+        cmdTabRow.orientation = .horizontal
+        cmdTabRow.alignment = .firstBaseline
+        cmdTabRow.spacing = 6
 
         let switcherGrid = NSGridView(views: [
             [NSGridCell.emptyContentView, switcherEnableCheck],
@@ -295,7 +308,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
             row(L10n.t("ui.switcher.hotkeyAll"), switcherAllRecorder),
             row(L10n.t("ui.switcher.hotkeyApp"), switcherAppRecorder),
             row(L10n.t("ui.switcher.hotkeySpace"), switcherSpaceRecorder),
-            [NSGridCell.emptyContentView, switcherCmdTabCheck],
+            [NSGridCell.emptyContentView, cmdTabRow],
         ])
         switcherGrid.translatesAutoresizingMaskIntoConstraints = false
         switcherGrid.column(at: 0).xPlacement = NSGridCell.Placement.trailing
@@ -361,8 +374,9 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         switcherAppearancePopup.selectItem(at: appearanceIdx)
         switcherHoldCheck.state = config.switcherHoldToCycle ? .on : .off
         switcherCmdTabCheck.state = config.switcherCaptureCmdTab ? .on : .off
-        // ⌘⇥ capture rides on the hold-to-cycle tap; make the dependency visible.
-        switcherCmdTabCheck.isEnabled = config.switcherEnabled && config.switcherHoldToCycle
+        let cmdTabScope = SwitcherScope(rawValue: config.switcherCmdTabScope) ?? .allWindows
+        switcherCmdTabScopePopup.selectItem(at: Self.switcherCmdTabScopeOrder.firstIndex(of: cmdTabScope) ?? 0)
+        syncCmdTabEnabled()
         switcherAllRecorder.hotkey = Hotkey.parse(config.switcherHotkeyAll)
         switcherAppRecorder.hotkey = Hotkey.parse(config.switcherHotkeyApp)
         switcherSpaceRecorder.hotkey = Hotkey.parse(config.switcherHotkeySpace)
@@ -393,8 +407,17 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
             (0..<Self.switcherAppearanceOrder.count).contains(sIdx) ? sIdx : 0]
         config.switcherHoldToCycle = switcherHoldCheck.state == .on
         config.switcherCaptureCmdTab = switcherCmdTabCheck.state == .on
-        switcherCmdTabCheck.isEnabled = config.switcherEnabled && config.switcherHoldToCycle
+        let scopeIdx = switcherCmdTabScopePopup.indexOfSelectedItem
+        config.switcherCmdTabScope = Self.switcherCmdTabScopeOrder[
+            Self.switcherCmdTabScopeOrder.indices.contains(scopeIdx) ? scopeIdx : 0].rawValue
+        syncCmdTabEnabled()
         onChange(config)
+    }
+
+    /// ⌘⇥ capture rides on the hold-to-cycle tap; make the dependency visible.
+    private func syncCmdTabEnabled() {
+        switcherCmdTabCheck.isEnabled = config.switcherEnabled && config.switcherHoldToCycle
+        switcherCmdTabScopePopup.isEnabled = switcherCmdTabCheck.isEnabled && config.switcherCaptureCmdTab
     }
 
     @objc private func loginChanged() {

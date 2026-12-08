@@ -44,6 +44,9 @@ public struct AppConfig: Codable, Equatable {
     public var switcherHoldToCycle: Bool
     /// Capture ⌘⇥ itself (replaces the system app switcher while running).
     public var switcherCaptureCmdTab: Bool
+    /// Which switcher ⌘⇥ opens when captured: a `SwitcherScope` raw value
+    /// ("allWindows", "currentApp", "currentSpace"); unknown → all windows.
+    public var switcherCmdTabScope: String
     /// Hold-mode hotkeys in skhd notation ("alt - tab"); "" disables a scope.
     public var switcherHotkeyAll: String
     public var switcherHotkeyApp: String
@@ -68,6 +71,7 @@ public struct AppConfig: Codable, Equatable {
         switcherAppearance: "thumbnails",
         switcherHoldToCycle: true,
         switcherCaptureCmdTab: false,
+        switcherCmdTabScope: SwitcherScope.allWindows.rawValue,
         switcherHotkeyAll: "alt - tab",
         switcherHotkeyApp: "alt - 0x32",
         switcherHotkeySpace: "")

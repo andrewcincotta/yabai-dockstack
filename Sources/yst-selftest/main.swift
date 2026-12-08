@@ -425,7 +425,12 @@ do {
     c.switcherCaptureCmdTab = true
     check(SwitcherTriggers.build(from: c).first
           == SwitcherTrigger(keycode: 0x30, mods: [.cmd], scope: .allWindows),
-          "captureCmdTab overrides the all-windows trigger")
+          "captureCmdTab defaults to the all-windows scope")
+    c.switcherCmdTabScope = "currentSpace"
+    check(SwitcherTriggers.build(from: c).first
+          == SwitcherTrigger(keycode: 0x30, mods: [.cmd], scope: .currentSpace),
+          "captureCmdTab honors the configured scope")
+    c.switcherCmdTabScope = "allWindows"
     c.switcherHotkeySpace = "tab"   // modifier-less → skipped
     check(!SwitcherTriggers.build(from: c).contains { $0.scope == .currentSpace },
           "modifier-less hotkey is skipped")
