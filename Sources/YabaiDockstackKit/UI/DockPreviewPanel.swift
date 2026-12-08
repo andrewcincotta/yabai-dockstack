@@ -5,11 +5,15 @@ public struct PreviewItem {
     public let windowID: Int
     public let title: String
     public let space: Int
+    /// The space's yabai label, if it has one (shown instead of "Space N").
+    public let spaceLabel: String?
     public let thumbnail: CGImage?
     public let icon: NSImage
     public let isMinimized: Bool
-    public init(windowID: Int, title: String, space: Int, thumbnail: CGImage?, icon: NSImage, isMinimized: Bool = false) {
+    public init(windowID: Int, title: String, space: Int, spaceLabel: String? = nil,
+                thumbnail: CGImage?, icon: NSImage, isMinimized: Bool = false) {
         self.windowID = windowID; self.title = title; self.space = space
+        self.spaceLabel = spaceLabel.flatMap { $0.isEmpty ? nil : $0 }
         self.thumbnail = thumbnail; self.icon = icon; self.isMinimized = isMinimized
     }
 }
@@ -132,7 +136,8 @@ final class PreviewCell: NSView {
             imgView.addSubview(symbolView)
         }
 
-        let label = NSTextField(labelWithString: "\(item.title)  ·  Space \(item.space)")
+        let spaceText = item.spaceLabel ?? "Space \(item.space)"
+        let label = NSTextField(labelWithString: "\(item.title)  ·  \(spaceText)")
         label.font = .systemFont(ofSize: 11)
         label.textColor = .white
         label.lineBreakMode = .byTruncatingTail

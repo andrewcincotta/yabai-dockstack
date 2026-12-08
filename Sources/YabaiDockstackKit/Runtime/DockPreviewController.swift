@@ -21,6 +21,9 @@ public final class DockPreviewController {
     /// Windows we've asked to close but yabai still lists — hidden from the
     /// popover immediately (optimistic) until the queries catch up.
     private var pendingCloseIDs: Set<Int> = []
+    /// Space index → yabai label, refreshed off-main on each hover so showing
+    /// a preview doesn't wait on another yabai query.
+    private var spaceLabels: [Int: String] = [:]
 
     public init(client: YabaiClient, cache: ThumbnailCache) {
         self.client = client
@@ -29,6 +32,7 @@ public final class DockPreviewController {
 
     public func start() {
         guard PermissionsHelper.hasAccessibility() else { return }
+        refreshSpaceLabels()   // warm, so the first hover already has labels
         let w = DockWatcher { [weak self] hover in self?.handle(hover) }
         w.start()
         watcher = w
@@ -126,9 +130,18 @@ public final class DockPreviewController {
             return PreviewItem(windowID: win.id, 
                              title: win.title, 
                              space: win.space,
+                             spaceLabel: spaceLabels[win.space],
                              thumbnail: thumbnail, 
                              icon: icon(for: win),
                              isMinimized: minimized)
+        }
+    }
+
+    /// Picked up by the next render (e.g. the live-thumbnail refresh).
+    private func refreshSpaceLabels() {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let labels = self?.client.querySpaceLabels() else { return }
+            DispatchQueue.main.async { self?.spaceLabels = labels }
         }
     }
 
@@ -234,6 +247,7 @@ public final class DockPreviewController {
 
         iconFrame = hover.iconFrame
         lastHover = hover
+        refreshSpaceLabels()
         // Show immediately with cached/icon, then refresh live thumbnails async.
         panel.show(items: items(for: wins), aboveIcon: hover.iconFrame,
                    onClick: { [weak self] id in
