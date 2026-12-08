@@ -16,9 +16,10 @@ public struct SwitcherDisplayItem {
     }
 }
 
-/// Centered switcher overlay. Non-activating; in sticky mode it becomes key
-/// (Spotlight-style) so it can take Tab/arrows/typing without activating the
-/// frontmost app. In hold mode it never takes key — the event tap feeds it.
+/// Centered switcher overlay, mirrored on every display. Non-activating; in
+/// sticky mode the copy on the focused display becomes key (Spotlight-style)
+/// so it can take Tab/arrows/typing without activating the frontmost app. In
+/// hold mode no copy takes key — the event tap feeds it.
 public final class SwitcherPanel {
     public var onHover: ((Int) -> Void)?
     public var onClick: ((Int) -> Void)?
@@ -31,28 +32,64 @@ public final class SwitcherPanel {
     /// Columns of the current grid — the controller uses this for ↑/↓ movement.
     public private(set) var columns = 1
 
-    private var panel: SwitcherKeyPanel?
-    private var cells: [SwitcherCellView] = []
+    /// One panel per display (grown on demand; extras stay ordered out).
+    private var panels: [SwitcherKeyPanel] = []
+    /// Cells of each shown panel, parallel to the first N `panels`.
+    private var cellsByPanel: [[SwitcherCellView]] = []
 
     public init() {}
 
-    public var isVisible: Bool { panel?.isVisible ?? false }
+    public var isVisible: Bool { panels.contains { $0.isVisible } }
 
     public func show(items: [SwitcherDisplayItem], appearance: SwitcherAppearance,
                      selection: Int, query: String, keyboardFocus: Bool) {
-        let p = panel ?? makePanel()
-        panel = p
+        let screens = NSScreen.screens
+        let frames = screens.isEmpty
+            ? [CGRect(x: 0, y: 0, width: 1440, height: 900)]
+            : screens.map(\.visibleFrame)
+        // Every display gets the same layout, sized for the smallest one, so
+        // the grid (and ↑/↓ movement through `columns`) matches everywhere.
+        let maxW = (frames.map(\.width).min() ?? 1440) * 0.82
+        let maxH = (frames.map(\.height).min() ?? 900) * 0.72
+        // NSScreen.main is the display with keyboard focus (our own key panel
+        // once sticky mode is up), so the key copy stays put across re-renders.
+        let keyIndex = NSScreen.main.flatMap { m in screens.firstIndex { $0 == m } } ?? 0
 
-        let screen = NSScreen.main ?? NSScreen.screens.first
-        let vf = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let maxW = vf.width * 0.82
-        let maxH = vf.height * 0.72
+        while panels.count < frames.count { panels.append(makePanel()) }
+        for extra in panels.dropFirst(frames.count) { extra.orderOut(nil) }
 
+        cellsByPanel = []
+        for (i, vf) in frames.enumerated() {
+            let (effect, cells) = makeContent(items: items, appearance: appearance,
+                                              selection: selection, query: query,
+                                              maxW: maxW, maxH: maxH)
+            cellsByPanel.append(cells)
+            let p = panels[i]
+            let frame = CGRect(x: vf.midX - effect.frame.width / 2,
+                               y: vf.midY - effect.frame.height / 2 + vf.height * 0.05,
+                               width: effect.frame.width, height: effect.frame.height)
+            p.setFrame(frame, display: true)
+            p.contentView = effect
+
+            p.acceptsKeys = keyboardFocus && i == keyIndex
+            if p.acceptsKeys {
+                p.makeKeyAndOrderFront(nil)
+            } else {
+                p.orderFrontRegardless()
+            }
+        }
+        scrollSelectionIntoView(selection)
+    }
+
+    /// Builds one panel's content view (HUD background + cells) and sets `columns`.
+    private func makeContent(items: [SwitcherDisplayItem], appearance: SwitcherAppearance,
+                             selection: Int, query: String,
+                             maxW: CGFloat, maxH: CGFloat) -> (NSView, [SwitcherCellView]) {
         let pad: CGFloat = 16
         let gap: CGFloat = 10
         let headerH: CGFloat = query.isEmpty ? 0 : 32
 
-        cells = []
+        var cells: [SwitcherCellView] = []
         let content: NSView
         var contentSize: CGSize
 
@@ -173,34 +210,24 @@ public final class SwitcherPanel {
         effect.layer?.masksToBounds = true
         content.setFrameOrigin(CGPoint(x: pad, y: pad))
         effect.addSubview(content)
-
-        let frame = CGRect(x: vf.midX - effect.frame.width / 2,
-                           y: vf.midY - effect.frame.height / 2 + vf.height * 0.05,
-                           width: effect.frame.width, height: effect.frame.height)
-        p.setFrame(frame, display: true)
-        p.contentView = effect
-
-        p.acceptsKeys = keyboardFocus
-        if keyboardFocus {
-            p.makeKeyAndOrderFront(nil)
-        } else {
-            p.orderFrontRegardless()
-        }
-        scrollSelectionIntoView(selection)
+        return (effect, cells)
     }
 
     public func updateSelection(_ index: Int) {
-        for cell in cells { cell.isSelected = cell.index == index }
+        for cells in cellsByPanel {
+            for cell in cells { cell.isSelected = cell.index == index }
+        }
         scrollSelectionIntoView(index)
     }
 
     private func scrollSelectionIntoView(_ index: Int) {
-        guard cells.indices.contains(index) else { return }
-        cells[index].scrollToVisible(cells[index].bounds)
+        for cells in cellsByPanel where cells.indices.contains(index) {
+            cells[index].scrollToVisible(cells[index].bounds)
+        }
     }
 
     public func hide() {
-        panel?.orderOut(nil)
+        for p in panels { p.orderOut(nil) }
     }
 
     private func makePanel() -> SwitcherKeyPanel {
