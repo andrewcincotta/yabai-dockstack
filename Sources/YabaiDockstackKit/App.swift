@@ -23,6 +23,10 @@ enum WindowFocuser {
                   targetWindow.isMinimized
                     || isWindowMinimized(pid: targetWindow.pid, windowId: windowId, allWindows: allWindows)
             else {
+                if let window = allWindows.first(where: { $0.id == windowId }) {
+                    // Before focus, so focus's raise orders it front within its new level.
+                    WindowLayerLift.shared.lift(window, client: client)
+                }
                 client.focus(windowId: windowId)
                 return
             }
@@ -64,6 +68,7 @@ enum WindowFocuser {
             client.toggleFloat(windowId: window.id)
         }
 
+        WindowLayerLift.shared.lift(client.queryWindow(id: window.id) ?? restored, client: client)
         client.focus(windowId: window.id)
 
         // Last line of defence: if macOS still switched spaces, switch back.
@@ -270,7 +275,10 @@ public enum YabaiDockstack {
             renderer.update(stacks, rebuild: rebuild)
             dockController?.warmCache()
         }
-        coordinator.onWindows = { switcher.noteWindows($0) }
+        coordinator.onWindows = { windows in
+            switcher.noteWindows(windows)
+            WindowLayerLift.shared.noteWindows(windows)
+        }
         switcherTap.onOutput = { output in
             switch output {
             case let .activate(idx, backward):
@@ -375,7 +383,19 @@ public enum YabaiDockstack {
         }
 
         yabaiGuide.onSetPath = { settings.show() }
-        menu.onQuit = { listener.stop(); coordinator.stop(); app.terminate(nil) }
+        menu.onQuit = {
+            listener.stop(); coordinator.stop()
+            WindowLayerLift.shared.releaseSync()
+            app.terminate(nil)
+        }
+        // launchd stops the agent with SIGTERM: reset any lifted window first.
+        signal(SIGTERM, SIG_IGN)
+        let sigterm = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+        sigterm.setEventHandler {
+            WindowLayerLift.shared.releaseSync()
+            exit(0)
+        }
+        sigterm.resume()
         menu.onOpenSettings = { settings.show() }
         menu.onOpenYabaiSetup = { yabaiGuide.show() }
         menu.onReregisterSignals = {
@@ -419,6 +439,8 @@ public enum YabaiDockstack {
 
         installSignals()
         listener.start()
+        // Undo a sub-layer lift left behind by a crash, before anything else changes layers.
+        DispatchQueue.global(qos: .utility).async { WindowLayerLift.shared.restoreAtLaunch(client: client) }
         coordinator.start()
 
         // Self-heal: yabai's CLI-registered signals are wiped whenever yabai
@@ -444,6 +466,7 @@ public enum YabaiDockstack {
         RunLoop.main.add(signalHealth, forMode: .common)
 
         _ = menu  // retain
+        _ = sigterm
         app.run()
     }
 }

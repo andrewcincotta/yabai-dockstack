@@ -53,6 +53,11 @@ public final class YabaiClient {
         _ = run(["-m", "window", String(id), "--space", String(space)])
     }
 
+    /// Sets a window's sub-layer: "below", "normal", "above" or "auto" (needs the scripting addition).
+    public func setSubLayer(windowId: Int, _ layer: String) {
+        _ = run(["-m", "window", String(windowId), "--sub-layer", layer])
+    }
+
     public func focusSpace(_ space: Int) {
         _ = run(["-m", "space", "--focus", String(space)])
     }
